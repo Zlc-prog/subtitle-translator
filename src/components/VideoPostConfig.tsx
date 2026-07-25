@@ -1,13 +1,11 @@
 import React from "react";
-import { Platform, PostLanguage, PostType, PlatformTag, PLATFORM_LABELS, POST_TYPE_LABELS, PLATFORM_TAG_LABELS } from "../types/socialPost";
+import { Platform, PostType, PostLength, PlatformTag, PLATFORM_LABELS, POST_TYPE_LABELS, POST_LENGTH_LABELS, PLATFORM_TAG_LABELS } from "../types/socialPost";
 
 interface VideoPostConfigProps {
   platform: Platform;
   onPlatformChange: (p: Platform) => void;
   postType: PostType;
   onPostTypeChange: (t: PostType) => void;
-  language: PostLanguage;
-  onLanguageChange: (l: PostLanguage) => void;
   customInstructions: string;
   onCustomInstructionsChange: (v: string) => void;
   onGenerateTitle: () => void;
@@ -19,18 +17,19 @@ interface VideoPostConfigProps {
   hasSource: boolean;
   platformTag: PlatformTag;
   onPlatformTagChange: (tag: PlatformTag) => void;
+  postLength: PostLength;
+  onPostLengthChange: (l: PostLength) => void;
 }
 
 const platforms: Platform[] = ["instagram", "facebook", "twitter", "wechat"];
 const postTypes: PostType[] = ["default", "short", "in_depth", "interactive"];
+const postLengths: PostLength[] = ["default", "short"];
 
 export default function VideoPostConfig({
   platform,
   onPlatformChange,
   postType,
   onPostTypeChange,
-  language,
-  onLanguageChange,
   customInstructions,
   onCustomInstructionsChange,
   onGenerateTitle,
@@ -42,6 +41,8 @@ export default function VideoPostConfig({
   hasSource,
   platformTag,
   onPlatformTagChange,
+  postLength,
+  onPostLengthChange,
 }: VideoPostConfigProps) {
   const isBusy = isGeneratingTitle || isGeneratingPost;
 
@@ -89,35 +90,6 @@ export default function VideoPostConfig({
         </div>
       </div>
 
-      {/* Language */}
-      <div>
-        <div className="text-xs font-medium text-gray-500 mb-2">输出语言</div>
-        <div className="flex gap-1.5">
-          <button
-            onClick={() => onLanguageChange("english")}
-            disabled={isBusy}
-            className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-              language === "english"
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            English
-          </button>
-          <button
-            onClick={() => onLanguageChange("chinese")}
-            disabled={isBusy}
-            className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-              language === "chinese"
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            中文
-          </button>
-        </div>
-      </div>
-
       {/* Post Type */}
       <div>
         <div className="text-xs font-medium text-gray-500 mb-2">贴文类型</div>
@@ -134,6 +106,27 @@ export default function VideoPostConfig({
               }`}
             >
               {POST_TYPE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Post Length */}
+      <div>
+        <div className="text-xs font-medium text-gray-500 mb-2">贴文长短</div>
+        <div className="flex gap-1.5">
+          {postLengths.map((l) => (
+            <button
+              key={l}
+              onClick={() => onPostLengthChange(l)}
+              disabled={isBusy}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                postLength === l
+                  ? "bg-blue-600 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {POST_LENGTH_LABELS[l]}
             </button>
           ))}
         </div>

@@ -29,7 +29,8 @@ function buildSystemPrompt(rules: TranslationRules): string {
 export async function splitSentences(
   subtitles: Subtitle[],
   rules: TranslationRules,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<number[][]> {
   if (subtitles.length <= 1) return [subtitles.map((_, i) => i)];
 
@@ -44,7 +45,7 @@ export async function splitSentences(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         {
           role: "system",
@@ -55,6 +56,7 @@ export async function splitSentences(
       ],
       temperature: 0.1,
       max_tokens: 1024,
+      reasoning_effort: "medium",
     }),
   });
 
@@ -76,6 +78,7 @@ export async function translateGroup(
   group: Subtitle[],
   rules: TranslationRules,
   apiKey: string,
+  model: string,
   retranslate = false
 ): Promise<string[]> {
   if (group.length === 0) return [];
@@ -101,13 +104,14 @@ export async function translateGroup(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "deepseek-chat",
+        model,
         messages: [
           { role: "system", content: systemPrompt + retranslateHint },
           { role: "user", content: cleaned[0] },
         ],
         temperature,
         max_tokens: 1024,
+        reasoning_effort: "medium",
       }),
     });
 
@@ -130,13 +134,14 @@ export async function translateGroup(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         { role: "system", content: systemPrompt + retranslateHint },
         { role: "user", content: userPrompt },
       ],
       temperature,
       max_tokens: 4096,
+      reasoning_effort: "medium",
     }),
   });
 
@@ -175,7 +180,8 @@ export async function translateGroup(
 export async function translateBatch(
   subtitles: Subtitle[],
   rules: TranslationRules,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<string[]> {
   if (subtitles.length === 0) return [];
 
@@ -192,7 +198,7 @@ export async function translateBatch(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         { role: "system", content: systemPrompt },
         {
@@ -202,6 +208,7 @@ export async function translateBatch(
       ],
       temperature: 0.3,
       max_tokens: 4096,
+      reasoning_effort: "medium",
     }),
   });
 
@@ -241,6 +248,7 @@ export async function translateOne(
   contextAfter: Subtitle[],
   rules: TranslationRules,
   apiKey: string,
+  model: string,
   retranslate = false
 ): Promise<string> {
   const systemPrompt = buildSystemPrompt(rules);
@@ -265,13 +273,14 @@ export async function translateOne(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         { role: "system", content: systemPrompt + retranslateHint },
         { role: "user", content: contextText },
       ],
       temperature,
       max_tokens: 1024,
+      reasoning_effort: "medium",
     }),
   });
 
@@ -299,7 +308,8 @@ export async function verifyTranslation(
   subtitle: Subtitle,
   contextBefore: Subtitle[],
   contextAfter: Subtitle[],
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<VerificationResult> {
   if (!subtitle.translation) throw new Error("该行没有译文，无法核校");
 
@@ -340,7 +350,7 @@ ${fullEnglish}
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         {
           role: "system",
@@ -368,6 +378,7 @@ ${fullEnglish}
       ],
       temperature: 0.1,
       max_tokens: 1024,
+      thinking: { type: "disabled" },
     }),
   });
 

@@ -9,6 +9,7 @@ interface VerifyPopoverProps {
   subtitles: Subtitle[];
   sentenceGroups: number[][];
   apiKey: string;
+  model: string;
   onClose: () => void;
   onRetranslate: () => void;
   onSelectionChange?: (indices: Set<number>) => void;
@@ -21,6 +22,7 @@ export default function VerifyPopover({
   subtitles,
   sentenceGroups,
   apiKey,
+  model,
   onClose,
   onRetranslate,
   onSelectionChange,
@@ -98,7 +100,7 @@ export default function VerifyPopover({
         .filter((i) => i > currentIndex)
         .map((i) => subtitles[i]);
 
-      const res = await verifyTranslation(currentSub, contextBefore, contextAfter, apiKey);
+      const res = await verifyTranslation(currentSub, contextBefore, contextAfter, apiKey, model);
       setResult(res);
       setPhase("result");
     } catch (e: any) {

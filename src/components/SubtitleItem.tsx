@@ -240,6 +240,7 @@ export default function SubtitleItem({
                 subtitles={allSubtitles}
                 sentenceGroups={sentenceGroups}
                 apiKey={useSubtitleStore.getState().apiKey}
+                model={useSubtitleStore.getState().model}
                 onClose={() => setShowVerifyPopover(false)}
                 onSelectionChange={onSelectionChange}
                 onRetranslate={() => onRetranslate({

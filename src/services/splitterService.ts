@@ -30,7 +30,8 @@ function secondsToSrtTime(totalSeconds: number): string {
 export async function splitTextWithAI(
   text: string,
   maxWordsPerLine: number,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<string[]> {
   const response = await fetch(API_BASE, {
     method: "POST",
@@ -39,7 +40,7 @@ export async function splitTextWithAI(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "deepseek-chat",
+      model,
       messages: [
         {
           role: "system",
@@ -52,12 +53,13 @@ Rules:
 - Do NOT translate the text — output in the SAME language as the input
 - Preserve filler words and hesitations as-is
 
-Output format: plain text, one subtitle per line, separated by newlines. No numbering, no explanations.`,
+Output format: Output ONLY the split lines, one per line. NO numbering (no "1.", "1)", etc.), NO bullet points (no "-", "*", "•"), NO markdown formatting, NO explanations, NO introductory or closing remarks. Just the subtitle text, line by line.`,
         },
         { role: "user", content: text },
       ],
       temperature: 0.2,
       max_tokens: 4096,
+      thinking: { type: "disabled" },
     }),
   });
 
@@ -69,11 +71,18 @@ Output format: plain text, one subtitle per line, separated by newlines. No numb
   const data = await response.json();
   const raw: string = data.choices?.[0]?.message?.content ?? "";
 
-  // Parse lines, filter empty, normalize quotes
-  return raw
+  // Parse lines with robust formatting tolerance
+  const lines = raw
     .split("\n")
-    .map((l: string) => normalizeQuotes(l.trim()))
-    .filter((l: string) => l.length > 0);
+    .map((l) => l.trim())
+    // Strip markdown code fences
+    .filter((l) => !/^```/.test(l))
+    // Strip common numbering prefixes: "1.", "1)", "1、", "1 ", "- ", "* ", "• "
+    .map((l) => l.replace(/^\d+[\.\)、\s]\s*/, "").replace(/^[-*•]\s+/, ""))
+    .map((l) => normalizeQuotes(l.trim()))
+    .filter((l) => l.length > 0);
+
+  return lines;
 }
 
 /**

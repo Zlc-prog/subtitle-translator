@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { Subtitle, TranslationRules, DEFAULT_RULES } from "../types/subtitle";
+import { Subtitle, TranslationRules, ModelType, DEFAULT_RULES, DEFAULT_MODEL } from "../types/subtitle";
 
 interface UndoSnapshot {
   subtitles: Subtitle[];
@@ -45,6 +45,7 @@ interface SubtitleState {
   subtitles: Subtitle[];
   translationRules: TranslationRules;
   apiKey: string;
+  model: ModelType;
   isTranslating: boolean;
   translatedCount: number;
   fileName: string;
@@ -67,6 +68,7 @@ interface SubtitleState {
   deleteSubtitle: (index: number) => void;
   setTranslationRules: (rules: TranslationRules) => void;
   setApiKey: (key: string) => void;
+  setModel: (model: ModelType) => void;
   setIsTranslating: (v: boolean) => void;
   setTranslatedCount: (n: number) => void;
   setFileName: (name: string) => void;
@@ -101,6 +103,7 @@ export const useSubtitleStore = create<SubtitleState>((set) => ({
   subtitles: [],
   translationRules: DEFAULT_RULES,
   apiKey: "",
+  model: DEFAULT_MODEL,
   isTranslating: false,
   translatedCount: 0,
   fileName: "",
@@ -147,6 +150,7 @@ export const useSubtitleStore = create<SubtitleState>((set) => ({
 
   setTranslationRules: (rules) => set({ translationRules: rules }),
   setApiKey: (key) => set({ apiKey: key }),
+  setModel: (model) => set({ model }),
   setIsTranslating: (v) => set({ isTranslating: v }),
   setTranslatedCount: (n) => set({ translatedCount: n }),
   setFileName: (name) => set({ fileName: name }),

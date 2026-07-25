@@ -30,6 +30,7 @@ interface VideoPostResultsProps {
   titleHistory: TitleHistoryEntry[];
   postHistory: PostHistoryEntry[];
   apiKey: string;
+  model: string;
 }
 
 function formatHistoryTime(ts: number): string {
@@ -47,6 +48,7 @@ function TitleCard({
   copied,
   titleHistory,
   apiKey,
+  model,
 }: {
   titles: string[];
   selectedIndex: number;
@@ -57,6 +59,7 @@ function TitleCard({
   copied: boolean;
   titleHistory: TitleHistoryEntry[];
   apiKey: string;
+  model: string;
 }) {
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [showVerify, setShowVerify] = useState(false);
@@ -64,8 +67,8 @@ function TitleCard({
   const selectedTitle = titles[selectedIndex] ?? "";
 
   const handleVerify = useCallback(async (): Promise<SocialVerificationResult> => {
-    return verifyTitle(selectedTitle, apiKey);
-  }, [selectedTitle, apiKey]);
+    return verifyTitle(selectedTitle, apiKey, model);
+  }, [selectedTitle, apiKey, model]);
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -191,6 +194,7 @@ function PostCard({
   copied,
   postHistory,
   apiKey,
+  model,
 }: {
   content: string;
   isLoading: boolean;
@@ -199,13 +203,14 @@ function PostCard({
   copied: boolean;
   postHistory: PostHistoryEntry[];
   apiKey: string;
+  model: string;
 }) {
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [showVerify, setShowVerify] = useState(false);
 
   const handleVerify = useCallback(async (): Promise<SocialVerificationResult> => {
-    return verifyPost(content, apiKey);
-  }, [content, apiKey]);
+    return verifyPost(content, apiKey, model);
+  }, [content, apiKey, model]);
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -317,6 +322,7 @@ export default function VideoPostResults({
   titleHistory,
   postHistory,
   apiKey,
+  model,
 }: VideoPostResultsProps) {
   if (!hasSubtitles) {
     return (
@@ -357,6 +363,7 @@ export default function VideoPostResults({
         copied={copiedField === "title"}
         titleHistory={titleHistory}
         apiKey={apiKey}
+        model={model}
       />
 
       <PostCard
@@ -367,6 +374,7 @@ export default function VideoPostResults({
         copied={copiedField === "post"}
         postHistory={postHistory}
         apiKey={apiKey}
+        model={model}
       />
     </div>
   );

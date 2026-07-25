@@ -195,11 +195,12 @@ export default function TranslatorPage({ onOpenApiKey }: { onOpenApiKey: () => v
       const currentSubtitles = useSubtitleStore.getState().subtitles;
       const currentRules = useSubtitleStore.getState().translationRules;
       const currentApiKey = useSubtitleStore.getState().apiKey;
+      const currentModel = useSubtitleStore.getState().model;
 
       const storedGroups = useSubtitleStore.getState().sentenceGroups;
       const groups = storedGroups.length > 0
         ? storedGroups
-        : await splitSentences(currentSubtitles, currentRules, currentApiKey);
+        : await splitSentences(currentSubtitles, currentRules, currentApiKey, currentModel);
       setSentenceGroups(groups);
 
       const remaining = retranslate
@@ -208,7 +209,7 @@ export default function TranslatorPage({ onOpenApiKey }: { onOpenApiKey: () => v
 
       for (const group of remaining) {
         const groupSubtitles = group.map((idx) => currentSubtitles[idx]);
-        const translations = await translateGroup(groupSubtitles, currentRules, currentApiKey, retranslate);
+        const translations = await translateGroup(groupSubtitles, currentRules, currentApiKey, currentModel, retranslate);
 
         for (let j = 0; j < group.length; j++) {
           if (translations[j]) {
@@ -260,6 +261,7 @@ export default function TranslatorPage({ onOpenApiKey }: { onOpenApiKey: () => v
             [fromStore.subtitles[idx]],
             translationRules,
             apiKey,
+            fromStore.model,
             true
           );
           if (result) {
@@ -283,6 +285,7 @@ export default function TranslatorPage({ onOpenApiKey }: { onOpenApiKey: () => v
             contextAfter,
             translationRules,
             apiKey,
+            fromStore.model,
             true
           );
           if (result) {

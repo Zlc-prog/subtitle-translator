@@ -2,6 +2,7 @@ import { TranslationRules, Subtitle } from "../types/subtitle";
 
 const STORE_FILE = "config.json";
 const API_KEY_KEY = "api-key";
+const MODEL_KEY = "model";
 const RULES_KEY = "translation-rules";
 
 type TauriStore = {
@@ -31,6 +32,25 @@ export async function saveApiKey(key: string): Promise<void> {
   try {
     const store = await getStore();
     await store.set(API_KEY_KEY, key);
+    await store.save();
+  } catch {
+    // Silently fail if store not available
+  }
+}
+
+export async function loadModel(): Promise<string> {
+  try {
+    const store = await getStore();
+    return (await store.get(MODEL_KEY)) ?? "deepseek-v4-flash";
+  } catch {
+    return "deepseek-v4-flash";
+  }
+}
+
+export async function saveModel(model: string): Promise<void> {
+  try {
+    const store = await getStore();
+    await store.set(MODEL_KEY, model);
     await store.save();
   } catch {
     // Silently fail if store not available

@@ -11,6 +11,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 
 export default function SubtitleSplitterPage() {
   const apiKey = useSubtitleStore((s) => s.apiKey);
+  const model = useSubtitleStore((s) => s.model);
   const splitterResult = useSubtitleStore((s) => s.splitterResult);
   const setSplitterResult = useSubtitleStore((s) => s.setSplitterResult);
 
@@ -30,7 +31,7 @@ export default function SubtitleSplitterPage() {
     setIsGenerating(true);
     try {
       // Step 1: AI split
-      const lines = await splitTextWithAI(inputText.trim(), maxWords, apiKey);
+      const lines = await splitTextWithAI(inputText.trim(), maxWords, apiKey, model);
 
       if (lines.length === 0) {
         alert("AI 未返回有效的分割结果");
@@ -47,7 +48,7 @@ export default function SubtitleSplitterPage() {
     } finally {
       setIsGenerating(false);
     }
-  }, [inputText, maxWords, timingMode, wpm, durMin, durSec, apiKey]);
+  }, [inputText, maxWords, timingMode, wpm, durMin, durSec, apiKey, model, setSplitterResult]);
 
   const pendingExportAction = useRef<(() => void) | null>(null);
 

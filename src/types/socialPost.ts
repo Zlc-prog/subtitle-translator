@@ -8,6 +8,7 @@ export interface PostGenerationConfig {
   platform: Platform;
   language: PostLanguage;
   postType: PostType;
+  postLength: PostLength;
   customInstructions: string;
   photographers: string[];
 }
@@ -24,6 +25,13 @@ export const POST_TYPE_LABELS: Record<PostType, string> = {
   short: "短消息",
   in_depth: "深度报道",
   interactive: "互动贴文",
+};
+
+export type PostLength = "default" | "short";
+
+export const POST_LENGTH_LABELS: Record<PostLength, string> = {
+  default: "默认长度",
+  short: "短贴文",
 };
 
 export type PlatformTag = "instagram" | "flyoverchina" | null;

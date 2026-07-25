@@ -53,8 +53,8 @@ function toEnglishName(name: string): string {
 
   return givenFinal ? `${surnameFinal} ${givenFinal}` : surnameFinal;
 }
-const MODEL = "deepseek-chat";
-const TEMPERATURE = 0.5;
+const TEMPERATURE = 0.7;
+const RETRANSLATE_TEMPERATURE = 0.9;
 const MAX_TOKENS = 2048;
 
 // ─────────────────────────────────────────────────────
@@ -92,8 +92,9 @@ const POST_TYPE_INSTRUCTIONS: Record<PostType, string> = {
 You are writing a high-engagement social media post. This post type intentionally overrides the baseline newsroom tone — it is meant to be lighter and more conversational.
 
 Strictly follow these requirements:
-- Style: Light, enthusiastic, and fun. Use conversational phrases ("oh", "who's ready?"), rhetorical questions, and exclamations.
-- Structure: First sentence throws out an intriguing phenomenon, fun fact, or direct exclamation. Middle explains or gives examples. End invites users to comment, share their own experience, vote, or join an activity.
+- Style: Light, enthusiastic, and fun. Use a conversational tone with natural variety — every post should feel fresh and distinct.
+- Opening variety: Choose from DIFFERENT opening strategies each time. Examples of strategies (do NOT copy these verbatim — invent your own): a surprising fact, a bold statement, a vivid scene, a playful observation, a timely hook, a relatable moment, a what-if scenario. Never reuse the same opening pattern across regenerations.
+- Structure: First sentence hooks with an intriguing phenomenon, fun fact, or direct observation. Middle explains or gives examples. End invites users to comment, share their own experience, vote, or join an activity.
 - Emojis: Encourage 2–3 emojis to boost emotion and visual appeal.
 - Length: 40–80 words.
 - Hashtags: 1–2 core hashtags, may pair with campaign hashtags (e.g., #Olympics, #FanArt).
@@ -326,6 +327,7 @@ function buildSystemPrompt(
   type: "title" | "post",
   language: PostLanguage,
   postType: PostType,
+  postLength: "default" | "short",
   customInstructions: string
 ): string {
   const basePrompts = type === "title" ? TITLE_PROMPTS : POST_PROMPTS;
@@ -335,6 +337,23 @@ function buildSystemPrompt(
     prompt += `\n\n${POST_TYPE_INSTRUCTIONS[postType]}`;
   }
 
+  // Short length override: enforce strict length cap regardless of post type
+  if (postLength === "short") {
+    if (type === "title") {
+      if (language === "chinese") {
+        prompt += `\n\n【短标题模式】标题必须控制在10字以内，极度精简。`;
+      } else {
+        prompt += `\n\n【Short Title Mode】Title must be under 6 words. Ultra-concise.`;
+      }
+    } else {
+      if (language === "chinese") {
+        prompt += `\n\n【短贴文模式】贴文必须控制在80字以内，直击要点，不展开论述。`;
+      } else {
+        prompt += `\n\n【Short Post Mode】Post must be under 50 words. Get straight to the point — no elaboration, no lengthy paragraphs.`;
+      }
+    }
+  }
+
   if (customInstructions.trim()) {
     prompt += `\n\n【User Additional Requirements】\n${customInstructions.trim()}`;
   }
@@ -342,7 +361,7 @@ function buildSystemPrompt(
   return prompt;
 }
 
-async function callApi(systemPrompt: string, userMessage: string, apiKey: string): Promise<string> {
+async function callApi(systemPrompt: string, userMessage: string, apiKey: string, model: string, temperature?: number): Promise<string> {
   const response = await fetch(API_BASE, {
     method: "POST",
     headers: {
@@ -350,13 +369,14 @@ async function callApi(systemPrompt: string, userMessage: string, apiKey: string
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
-      temperature: TEMPERATURE,
+      temperature: temperature ?? TEMPERATURE,
       max_tokens: MAX_TOKENS,
+      reasoning_effort: "medium",
     }),
   });
 
@@ -379,12 +399,15 @@ export async function generateTitle(
   translations: string[],
   config: PostGenerationConfig,
   apiKey: string,
+  model: string,
   previousTitles?: string[]
 ): Promise<string[]> {
   if (translations.length === 0) throw new Error("没有可用的字幕译文");
   if (!apiKey) throw new Error("请先设置 API Key");
 
-  let systemPrompt = buildSystemPrompt(config.platform, "title", config.language, config.postType, config.customInstructions);
+  const isRegeneration = previousTitles && previousTitles.length > 0;
+
+  let systemPrompt = buildSystemPrompt(config.platform, "title", config.language, config.postType, config.postLength, config.customInstructions);
 
   // Request 3 different options
   if (config.language === "chinese") {
@@ -394,17 +417,17 @@ export async function generateTitle(
   }
 
   // Avoid duplicates on regenerate
-  if (previousTitles && previousTitles.length > 0) {
+  if (isRegeneration) {
     const avoidList = previousTitles.map((t) => `"${t}"`).join("、");
     if (config.language === "chinese") {
-      systemPrompt += `\n\n【重要】请确保新生成的标题与以下已有标题完全不同，避免任何重复或相似表达：${avoidList}`;
+      systemPrompt += `\n\n【重要】请确保新生成的标题与以下已有标题完全不同，避免任何重复或相似表达：${avoidList}\n\n同时请使用与上次截然不同的标题风格、句式和切入角度。`;
     } else {
-      systemPrompt += `\n\n【IMPORTANT】Ensure new titles are completely different from these existing ones: ${avoidList}. Avoid any repetition or similar phrasing.`;
+      systemPrompt += `\n\n【IMPORTANT】Ensure new titles are completely different from these existing ones: ${avoidList}. Avoid any repetition or similar phrasing. Use a distinctly different stylistic approach, sentence structure, and angle from the previous batch.`;
     }
   }
 
   const userMessage = buildUserMessage(translations, config.language);
-  const raw = await callApi(systemPrompt, userMessage, apiKey);
+  const raw = await callApi(systemPrompt, userMessage, apiKey, model, isRegeneration ? RETRANSLATE_TEMPERATURE : undefined);
 
   // Parse [1] [2] [3] markers
   const titles: string[] = [];
@@ -445,12 +468,27 @@ export async function generateTitle(
 export async function generatePost(
   translations: string[],
   config: PostGenerationConfig,
-  apiKey: string
+  apiKey: string,
+  model: string,
+  previousPosts?: string[]
 ): Promise<string> {
   if (translations.length === 0) throw new Error("没有可用的字幕译文");
   if (!apiKey) throw new Error("请先设置 API Key");
 
-  let systemPrompt = buildSystemPrompt(config.platform, "post", config.language, config.postType, config.customInstructions);
+  const isRegeneration = previousPosts && previousPosts.length > 0;
+
+  let systemPrompt = buildSystemPrompt(config.platform, "post", config.language, config.postType, config.postLength, config.customInstructions);
+
+  // Avoid duplicates on regenerate
+  if (isRegeneration) {
+    const recentPosts = previousPosts.slice(0, 4); // cap to avoid prompt bloat
+    const avoidList = recentPosts.map((p) => `"${p.slice(0, 80)}..."`).join("\n");
+    if (config.language === "chinese") {
+      systemPrompt += `\n\n【重要】请生成一篇与以下已有贴文完全不同的新贴文。避免任何重复的表达、句式和结构：\n${avoidList}\n\n使用截然不同的开头方式、段落结构和论述角度。`;
+    } else {
+      systemPrompt += `\n\n【IMPORTANT】Generate a completely new post that is distinctly different from the following previous posts. Avoid any repeated phrases, sentence patterns, or structural similarities:\n${avoidList}\n\nUse a completely different opening style, paragraph structure, and narrative angle. Do NOT start with the same kind of hook as any previous version.`;
+    }
+  }
 
   // Photographer credit for Instagram English posts
   const hasCredit = config.platform === "instagram" && config.language === "english" && config.photographers.length > 0;
@@ -460,7 +498,7 @@ export async function generatePost(
   }
 
   const userMessage = buildUserMessage(translations, config.language);
-  const raw = await callApi(systemPrompt, userMessage, apiKey);
+  const raw = await callApi(systemPrompt, userMessage, apiKey, model, isRegeneration ? RETRANSLATE_TEMPERATURE : undefined);
   const result = normalizePost(raw);
 
   // Post-process: ensure credit line is placed correctly before hashtags
@@ -499,7 +537,7 @@ export interface SocialVerificationResult {
   suggestion: string;
 }
 
-async function callVerifyApi(systemPrompt: string, userMessage: string, apiKey: string): Promise<string> {
+async function callVerifyApi(systemPrompt: string, userMessage: string, apiKey: string, model: string): Promise<string> {
   const response = await fetch(API_BASE, {
     method: "POST",
     headers: {
@@ -507,13 +545,14 @@ async function callVerifyApi(systemPrompt: string, userMessage: string, apiKey: 
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
       temperature: 0.1,
       max_tokens: 1536,
+      thinking: { type: "disabled" },
     }),
   });
 
@@ -624,24 +663,28 @@ const POST_VERIFY_PROMPT = `你是一个英文新闻社交媒体贴文审校员�
 
 export async function verifyTitle(
   englishTitle: string,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<SocialVerificationResult> {
   const raw = await callVerifyApi(
     TITLE_VERIFY_PROMPT,
     `请核校以下英文标题：\n\n${englishTitle}`,
-    apiKey
+    apiKey,
+    model
   );
   return parseVerifyResult(raw);
 }
 
 export async function verifyPost(
   englishPost: string,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<SocialVerificationResult> {
   const raw = await callVerifyApi(
     POST_VERIFY_PROMPT,
     `请核校以下英文贴文：\n\n${englishPost}`,
-    apiKey
+    apiKey,
+    model
   );
   return parseVerifyResult(raw);
 }

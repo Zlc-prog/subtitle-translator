@@ -46,3 +46,8 @@ export const DEFAULT_RULES: TranslationRules = {
   customInstructions: "",
   baseInstructions: DEFAULT_BASE_INSTRUCTIONS,
 };
+
+/** DeepSeek model options */
+export type ModelType = "deepseek-v4-flash" | "deepseek-v4-pro";
+
+export const DEFAULT_MODEL: ModelType = "deepseek-v4-flash";

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useSubtitleStore } from "../stores/subtitleStore";
-import { Platform, PostLanguage, PostType, PlatformTag, PostGenerationConfig } from "../types/socialPost";
+import { Platform, PostLanguage, PostType, PostLength, PlatformTag, PostGenerationConfig } from "../types/socialPost";
 import { generateTitle, generatePost } from "../services/socialPostService";
 import VideoPostConfig from "../components/VideoPostConfig";
 import VideoPostResults from "../components/VideoPostResults";
@@ -46,7 +46,7 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
   // Configuration state
   const [platform, setPlatform] = useState<Platform>("instagram");
   const [postType, setPostType] = useState<PostType>("default");
-  const [language, setLanguage] = useState<PostLanguage>("english");
+  const [postLength, setPostLength] = useState<PostLength>("default");
   const [customInstructions, setCustomInstructions] = useState("");
   const [platformTag, setPlatformTag] = useState<PlatformTag>(null);
 
@@ -87,7 +87,8 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
     ? generatedTitles.map((t) => `(${platformTag === "instagram" ? "Instagram" : "FlyOverChina"}) ${t}`)
     : generatedTitles;
 
-  const config: PostGenerationConfig = { platform, language, postType, customInstructions, photographers };
+  const language: PostLanguage = platform === "wechat" ? "chinese" : "english";
+  const config: PostGenerationConfig = { platform, language, postType, postLength, customInstructions, photographers };
   const canGenerate = !!apiKey && hasSource;
 
   // ── Clear history when source changes ────────────────
@@ -191,7 +192,8 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
     setLastGeneratedType("title");
     try {
       const text = sourceText.trim();
-      const result = await generateTitle([text], config, apiKey, previousTitles);
+      const currentModel = useSubtitleStore.getState().model;
+      const result = await generateTitle([text], config, apiKey, currentModel, previousTitles);
 
       // Push current titles to history before replacing
       if (generatedTitles.length > 0) {
@@ -210,14 +212,15 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
     }
   }, [canGenerate, sourceText, config, apiKey, generatedTitles]);
 
-  const handleGeneratePost = useCallback(async () => {
+  const handleGeneratePost = useCallback(async (previousPosts?: string[]) => {
     if (!canGenerate) return;
     setError(null);
     setIsGeneratingPost(true);
     setLastGeneratedType("post");
     try {
       const text = sourceText.trim();
-      const result = await generatePost([text], config, apiKey);
+      const currentModel = useSubtitleStore.getState().model;
+      const result = await generatePost([text], config, apiKey, currentModel, previousPosts);
 
       // Push current post to history before replacing
       if (generatedPost) {
@@ -233,7 +236,7 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
     } finally {
       setIsGeneratingPost(false);
     }
-  }, [canGenerate, sourceText, config, apiKey]);
+  }, [canGenerate, sourceText, config, apiKey, generatedPost]);
 
   const handleCopy = useCallback(async (text: string, field: "title" | "post") => {
     try {
@@ -255,9 +258,13 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
   }, [handleGenerateTitle, generatedTitles]);
 
   const handleRegeneratePost = useCallback(() => {
-    setGeneratedPost("");
-    handleGeneratePost();
-  }, [handleGeneratePost]);
+    // Collect recent previous posts (current + last 3 from history) to avoid repetition
+    const recentPrevious = [
+      generatedPost,
+      ...postHistory.slice(0, 3).map((e) => e.content),
+    ].filter(Boolean);
+    handleGeneratePost(recentPrevious);
+  }, [handleGeneratePost, generatedPost, postHistory]);
 
   const handleRetry = useCallback(() => {
     if (lastGeneratedType === "title") handleGenerateTitle();
@@ -292,8 +299,6 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
           onPlatformChange={setPlatform}
           postType={postType}
           onPostTypeChange={setPostType}
-          language={language}
-          onLanguageChange={setLanguage}
           customInstructions={customInstructions}
           onCustomInstructionsChange={setCustomInstructions}
           onGenerateTitle={handleGenerateTitle}
@@ -305,6 +310,8 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
           hasSource={hasSource}
           platformTag={platformTag}
           onPlatformTagChange={setPlatformTag}
+          postLength={postLength}
+          onPostLengthChange={setPostLength}
         />
 
         {/* Right side: Results (top) + Source Input (bottom) */}
@@ -329,6 +336,7 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
               titleHistory={titleHistory}
               postHistory={postHistory}
               apiKey={apiKey}
+              model={useSubtitleStore.getState().model}
             />
           </div>
 

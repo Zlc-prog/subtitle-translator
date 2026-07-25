@@ -6,17 +6,19 @@ import SubtitleEditorPage from "./pages/SubtitleEditorPage";
 import VideoPostPage from "./pages/VideoPostPage";
 import ApiKeyModal from "./components/ApiKeyModal";
 import { useSubtitleStore } from "./stores/subtitleStore";
-import { loadApiKey, loadRules } from "./services/configService";
+import { loadApiKey, loadModel, loadRules } from "./services/configService";
 
 export default function App() {
   const [page, setPage] = useState("editor");
   const [showApiKey, setShowApiKey] = useState(false);
 
-  // Load persisted API key and rules on startup
+  // Load persisted API key, model, and rules on startup
   useEffect(() => {
     (async () => {
       const savedKey = await loadApiKey();
       if (savedKey) useSubtitleStore.getState().setApiKey(savedKey);
+      const savedModel = await loadModel();
+      if (savedModel) useSubtitleStore.getState().setModel(savedModel as any);
       const savedRules = await loadRules();
       if (savedRules) useSubtitleStore.getState().setTranslationRules(savedRules);
     })();
