@@ -56,7 +56,7 @@ export async function splitSentences(
       ],
       temperature: 0.1,
       max_tokens: 1024,
-      reasoning_effort: "medium",
+      thinking: { type: "disabled" },
     }),
   });
 
@@ -111,7 +111,7 @@ export async function translateGroup(
         ],
         temperature,
         max_tokens: 1024,
-        reasoning_effort: "medium",
+        thinking: { type: "disabled" },
       }),
     });
 
@@ -141,7 +141,7 @@ export async function translateGroup(
       ],
       temperature,
       max_tokens: 4096,
-      reasoning_effort: "medium",
+      thinking: { type: "disabled" },
     }),
   });
 
@@ -208,7 +208,7 @@ export async function translateBatch(
       ],
       temperature: 0.3,
       max_tokens: 4096,
-      reasoning_effort: "medium",
+      thinking: { type: "disabled" },
     }),
   });
 
@@ -280,7 +280,7 @@ export async function translateOne(
       ],
       temperature,
       max_tokens: 1024,
-      reasoning_effort: "medium",
+      thinking: { type: "disabled" },
     }),
   });
 

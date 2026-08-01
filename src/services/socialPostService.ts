@@ -376,7 +376,7 @@ async function callApi(systemPrompt: string, userMessage: string, apiKey: string
       ],
       temperature: temperature ?? TEMPERATURE,
       max_tokens: MAX_TOKENS,
-      reasoning_effort: "medium",
+      thinking: { type: "disabled" },
     }),
   });
 
