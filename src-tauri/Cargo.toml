@@ -1,6 +1,6 @@
 [package]
 name = "subeditor"
-version = "1.4.1"
+version = "1.4.4"
 edition = "2021"
 
 [lib]

@@ -84,7 +84,9 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
 
   // Apply platform tag prefix to titles
   const displayTitles = platformTag
-    ? generatedTitles.map((t) => `(${platformTag === "instagram" ? "Instagram" : "FlyOverChina"}) ${t}`)
+    ? generatedTitles.map((t) =>
+        platformTag === "instagram" ? `(Instagram) ${t}` : `FlyOverChina | ${t}`
+      )
     : generatedTitles;
 
   const language: PostLanguage = platform === "wechat" ? "chinese" : "english";
@@ -254,8 +256,13 @@ export default function VideoPostPage({ onOpenApiKey }: VideoPostPageProps) {
   }, [displayTitles, selectedTitleIndex, handleCopy]);
 
   const handleRegenerateTitle = useCallback(() => {
-    handleGenerateTitle(generatedTitles);
-  }, [handleGenerateTitle, generatedTitles]);
+    // Avoid both the current titles and recent history so regenerations keep producing fresh options
+    const recentPrevious = [
+      ...generatedTitles,
+      ...titleHistory.slice(0, 4).flatMap((entry) => entry.titles),
+    ].filter(Boolean);
+    handleGenerateTitle(recentPrevious);
+  }, [handleGenerateTitle, generatedTitles, titleHistory]);
 
   const handleRegeneratePost = useCallback(() => {
     // Collect recent previous posts (current + last 3 from history) to avoid repetition

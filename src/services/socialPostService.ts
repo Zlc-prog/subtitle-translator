@@ -118,7 +118,8 @@ const ENGLISH_TITLE_RULES = `【Formatting Rules】
    - If the source says "New York City", do not change it to "NYC" or "Big Apple".
    - If the source says "OpenAI", do not change it to "Open AI".
    - If the source says "U.S. Department of State", do not change it to "US Department of State".
-5. The title must accurately reflect the video's core content and theme.`;
+5. The title must accurately reflect the video's core content and theme.
+6. Language: Write entirely in English. Never include Chinese characters (汉字) or Chinese words in the title, even if the source material is in Chinese. For Chinese proper nouns, use the standard English name or Hanyu Pinyin (e.g., Beijing, Yangtze River, Shanghai).`;
 
 const ENGLISH_TITLE_ENDING = `Never end the title with a period (full stop). If the title naturally forms a complete declarative sentence, remove the trailing period — titles are headlines, not sentences. Exclamation marks and question marks are allowed.\n\nOutput ONLY the title text. Do not add explanations, quotes, or extra markers.`;
 
@@ -140,7 +141,7 @@ const TITLE_PROMPTS: Record<Platform, Record<PostLanguage, string>> = {
     english: `You are a news media editor. Based on the provided material, create an English title for a client-side video platform.
 
 ${ENGLISH_TITLE_RULES}
-6. Keep the title concise and engaging, recommended no more than 12 words.
+7. Keep the title concise and engaging. Must be no more than 12 words.
 
 ${ENGLISH_TITLE_ENDING}`,
   },
@@ -156,7 +157,7 @@ ${ENGLISH_TITLE_ENDING}`,
     english: `You are a news media editor. Based on the provided material, create an English title for an Instagram video.
 
 ${ENGLISH_TITLE_RULES}
-6. Keep the title concise, punchy, and scroll-stopping. Recommended no more than 12 words.
+7. Keep the title concise, punchy, and scroll-stopping. Must be no more than 12 words.
 
 ${ENGLISH_TITLE_ENDING}`,
   },
@@ -172,7 +173,7 @@ ${ENGLISH_TITLE_ENDING}`,
     english: `You are a news media editor. Based on the provided material, create an English title for a Facebook video.
 
 ${ENGLISH_TITLE_RULES}
-6. Keep the title conversational yet intriguing. Recommended no more than 12 words.
+7. Keep the title conversational yet intriguing. Must be no more than 12 words.
 
 ${ENGLISH_TITLE_ENDING}`,
   },
@@ -188,7 +189,7 @@ ${ENGLISH_TITLE_ENDING}`,
     english: `You are a news media editor. Based on the provided material, create an English title for a Twitter/X video.
 
 ${ENGLISH_TITLE_RULES}
-6. Keep the title ultra-concise and impactful. Recommended no more than 12 words.
+7. Keep the title ultra-concise and impactful. Must be no more than 12 words.
 
 ${ENGLISH_TITLE_ENDING}`,
   },
@@ -395,55 +396,68 @@ async function callApi(systemPrompt: string, userMessage: string, apiKey: string
 // Public API
 // ─────────────────────────────────────────────────────
 
-export async function generateTitle(
-  translations: string[],
-  config: PostGenerationConfig,
-  apiKey: string,
-  model: string,
-  previousTitles?: string[]
-): Promise<string[]> {
-  if (translations.length === 0) throw new Error("没有可用的字幕译文");
-  if (!apiKey) throw new Error("请先设置 API Key");
+const CJK_OR_FULLWIDTH_PATTERN = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const MAX_TITLE_ATTEMPTS = 3;
 
-  const isRegeneration = previousTitles && previousTitles.length > 0;
+function containsChineseText(text: string): boolean {
+  return CJK_OR_FULLWIDTH_PATTERN.test(text);
+}
 
-  let systemPrompt = buildSystemPrompt(config.platform, "title", config.language, config.postType, config.postLength, config.customInstructions);
+function countEnglishWords(text: string): number {
+  const matches = text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu);
+  return matches ? matches.length : 0;
+}
 
-  // Request 3 different options
-  if (config.language === "chinese") {
-    systemPrompt += "\n\n请提供3个不同风格或角度的标题选项，用[1] [2] [3]标记，每个标题独占一行。确保3个选项之间有明显的风格差异（如：一个设问式、一个陈述式、一个悬念式）。";
-  } else {
-    systemPrompt += "\n\nProvide 3 different title options with varying styles or angles. Mark them as [1] [2] [3], one title per line. Ensure clear stylistic differences (e.g., one question-based, one declarative, one curiosity-driven). All 3 titles must follow the same formatting rules (sentence case, no dashes, Western punctuation only).";
+function getEnglishTitleWordLimit(slotIndex: number): number {
+  return slotIndex === 2 ? 10 : 12;
+}
+
+function normalizeTitleForComparison(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function isSimilarTitle(a: string, b: string): boolean {
+  const normalizedA = normalizeTitleForComparison(a);
+  const normalizedB = normalizeTitleForComparison(b);
+  if (!normalizedA || !normalizedB) return false;
+  if (normalizedA === normalizedB) return true;
+  if (
+    normalizedA.length >= 12 &&
+    normalizedB.length >= 12 &&
+    (normalizedA.includes(normalizedB) || normalizedB.includes(normalizedA))
+  ) {
+    return true;
   }
 
-  // Avoid duplicates on regenerate
-  if (isRegeneration) {
-    const avoidList = previousTitles.map((t) => `"${t}"`).join("、");
-    if (config.language === "chinese") {
-      systemPrompt += `\n\n【重要】请确保新生成的标题与以下已有标题完全不同，避免任何重复或相似表达：${avoidList}\n\n同时请使用与上次截然不同的标题风格、句式和切入角度。`;
-    } else {
-      systemPrompt += `\n\n【IMPORTANT】Ensure new titles are completely different from these existing ones: ${avoidList}. Avoid any repetition or similar phrasing. Use a distinctly different stylistic approach, sentence structure, and angle from the previous batch.`;
-    }
+  const tokensA = new Set(normalizedA.split(" "));
+  const tokensB = new Set(normalizedB.split(" "));
+  const smallerSize = Math.min(tokensA.size, tokensB.size);
+  if (smallerSize < 4) return false;
+
+  let overlap = 0;
+  for (const token of tokensA) {
+    if (tokensB.has(token)) overlap++;
   }
+  return overlap / smallerSize >= 0.85;
+}
 
-  const userMessage = buildUserMessage(translations, config.language);
-  const raw = await callApi(systemPrompt, userMessage, apiKey, model, isRegeneration ? RETRANSLATE_TEMPERATURE : undefined);
-
-  // Parse [1] [2] [3] markers
+function parseTitleOptions(raw: string): string[] {
   const titles: string[] = [];
-  const lines = raw.split("\n");
-  for (const line of lines) {
+  for (const line of raw.split("\n")) {
     const match = line.match(/^\[(\d)\]\s*(.+)/);
-    if (match) {
-      const idx = parseInt(match[1], 10);
-      const text = match[2].trim();
-      if (idx >= 1 && idx <= 3 && text) {
-        titles[idx - 1] = text;
-      }
+    if (!match) continue;
+    const idx = parseInt(match[1], 10);
+    const text = match[2].trim();
+    if (idx >= 1 && idx <= 3 && text) {
+      titles[idx - 1] = text;
     }
   }
 
-  // Fallback: if parsing failed, try splitting by numbered lines
+  // Fallback: if [1] markers were not used, try numbered lines like "1. ..."
   if (titles.length === 0) {
     const numbered = raw.match(/^[1-3][\.\)、]\s*(.+)/gm);
     if (numbered) {
@@ -454,15 +468,120 @@ export async function generateTitle(
     }
   }
 
-  // Last fallback: return as single item
+  // Last fallback: return the raw output as a single title
   if (titles.length === 0) {
     titles.push(raw.trim());
   }
 
   // Strip trailing periods (safety net — titles are headlines, not sentences)
-  const cleaned = titles.slice(0, 3).map((t) => t.replace(/\.$/, "").trim());
+  return titles.slice(0, 3).map((t) => t.replace(/\.$/, "").trim());
+}
 
-  return cleaned;
+export async function generateTitle(
+  translations: string[],
+  config: PostGenerationConfig,
+  apiKey: string,
+  model: string,
+  previousTitles?: string[]
+): Promise<string[]> {
+  if (translations.length === 0) throw new Error("没有可用的字幕译文");
+  if (!apiKey) throw new Error("请先设置 API Key");
+
+  const avoidTitles = Array.from(
+    new Set((previousTitles ?? []).map((t) => t.trim()).filter(Boolean))
+  ).slice(0, 15);
+  const isRegeneration = avoidTitles.length > 0;
+
+  let systemPrompt = buildSystemPrompt(config.platform, "title", config.language, config.postType, config.postLength, config.customInstructions);
+
+  // Request 3 options with fixed roles: factual, creative, short cover text
+  if (config.language === "chinese") {
+    systemPrompt += `\n\n请提供3个标题选项，用[1] [2] [3]标记，每个标题独占一行，三个选项分别承担以下角色：
+[1] 事实型：把核心事实讲清楚，信息完整，直截了当。
+[2] 创意型：稍微有创意一点，用更新鲜的说法或切入角度呈现同一事实，但不夸大、不失真。
+[3] 封面短标题：10个字以内，用作视频封面上的文字，短促有力、有网感，一眼就能看懂。
+三个标题都必须准确反映视频内容，并遵守上面的全部格式要求。`;
+  } else {
+    systemPrompt += `\n\nProvide 3 title options, marked as [1] [2] [3], one title per line. Each option must serve a distinct role:
+[1] Factual: states the core fact clearly and completely, straight to the point. Maximum 12 words.
+[2] Creative: a slightly more creative take — fresher wording or a new angle on the same fact, without exaggerating or distorting it. Maximum 12 words.
+[3] Cover text: 10 words or fewer, written to be overlaid on the video cover — punchy, internet-native (social-media savvy), and instantly readable at a glance.
+Length limits are strict: [1] and [2] must not exceed 12 words; [3] must not exceed 10 words.
+All 3 titles must be written entirely in English — no Chinese characters, no Chinese words, no full-width Chinese punctuation — and must accurately reflect the video content and follow the formatting rules above (sentence case, no dashes, Western punctuation only).`;
+  }
+
+  // Avoid duplicates on regenerate
+  if (isRegeneration) {
+    const avoidList = avoidTitles.map((t) => `"${t}"`).join("; ");
+    if (config.language === "chinese") {
+      systemPrompt += `\n\n【重要】请保持 [1] [2] [3] 三个角色分工不变，但新生成的标题必须与以下已有标题完全不同，避免任何重复或相似表达：${avoidList}\n\n同时请使用与上次截然不同的措辞、句式和切入角度。`;
+    } else {
+      systemPrompt += `\n\n【IMPORTANT】Keep the same role for each slot ([1] factual, [2] creative, [3] short cover text), but ensure the new titles are completely different from these existing ones: ${avoidList}. Do not reuse, repeat, or lightly reword any of them. Use distinctly different wording, a different opening, and a different angle from the previous batch. Output must be entirely in English — no Chinese characters.`;
+    }
+  }
+
+  const userMessage = buildUserMessage(translations, config.language);
+  const baseTemperature = isRegeneration ? RETRANSLATE_TEMPERATURE : TEMPERATURE;
+  let retryNote = "";
+  let lastTitles: string[] = [];
+  let lastHadChinese = false;
+  let lastHadRepeats = false;
+  let lastHadOverlength = false;
+
+  for (let attempt = 0; attempt < MAX_TITLE_ATTEMPTS; attempt++) {
+    const promptForAttempt = retryNote ? `${systemPrompt}\n\n${retryNote}` : systemPrompt;
+    // Nudge temperature upward on retries to break out of repeated output.
+    const temperature = attempt === 0 ? baseTemperature : Math.min(baseTemperature + attempt * 0.1, 1.2);
+    const raw = await callApi(promptForAttempt, userMessage, apiKey, model, temperature);
+    const titles = parseTitleOptions(raw);
+
+    const hadChinese = config.language === "english" && titles.some(containsChineseText);
+    const overlongTitles = config.language === "english"
+      ? titles.flatMap((title, index) => {
+          if (!title) return [];
+          const wordCount = countEnglishWords(title);
+          const limit = getEnglishTitleWordLimit(index);
+          return wordCount > limit
+            ? [{ title, slot: index + 1, wordCount, limit }]
+            : [];
+        })
+      : [];
+    const hadOverlength = overlongTitles.length > 0;
+    const repeatedTitles = isRegeneration
+      ? titles.filter((t) => avoidTitles.some((prev) => isSimilarTitle(t, prev)))
+      : [];
+    const hadRepeats = repeatedTitles.length > 0;
+
+    if (!hadChinese && !hadRepeats && !hadOverlength) return titles;
+
+    lastTitles = titles;
+    lastHadChinese = hadChinese;
+    lastHadRepeats = hadRepeats;
+    lastHadOverlength = hadOverlength;
+
+    const issues: string[] = [];
+    if (hadChinese) {
+      issues.push(
+        "- The previous output contained Chinese characters or full-width Chinese punctuation. Every title must be written ENTIRELY in English, with no Chinese characters at all. Use standard English names or Hanyu Pinyin for Chinese proper nouns."
+      );
+    }
+    if (hadRepeats) {
+      issues.push(
+        `- The previous output repeated or closely copied these existing titles: ${repeatedTitles.map((t) => `"${t}"`).join("; ")}. Generate completely new titles for all 3 slots, with different wording, a different opening, and a different angle.`
+      );
+    }
+    if (hadOverlength) {
+      issues.push(
+        `- These titles exceeded the word limit: ${overlongTitles.map((item) => `[${item.slot}] "${item.title}" (${item.wordCount} words, limit ${item.limit})`).join("; ")}. Shorten them so [1] and [2] are 12 words or fewer and [3] is 10 words or fewer.`
+      );
+    }
+    retryNote = `【Retry Instruction — Fix Required】Your previous attempt was rejected.\n${issues.join("\n")}\nReturn all 3 titles again as [1] [2] [3], one per line, following every instruction above.`;
+  }
+
+  if (lastHadChinese) throw new Error("AI 生成的英文标题中包含了中文，请重试");
+  if (lastHadRepeats) throw new Error("AI 重新生成的标题与之前重复，请重试");
+  if (lastHadOverlength) throw new Error("AI 生成的英文标题超过了词数限制，请重试");
+  return lastTitles;
 }
 
 export async function generatePost(
